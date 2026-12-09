@@ -18,6 +18,7 @@ import PdfScanPreview from './PdfScanPreview';
 import { isWithinClosureChangeWindow } from './lib/closures';
 import { driverKey, recordDriverKey, matchesDriver, driverOptions } from './lib/drivers';
 import DownloadPreferences from './DownloadPreferences';
+import BackupExport from './BackupExport';
 import ClosureEmailPreferences from './ClosureEmailPreferences';
 import './closure-overview.css';
 import ClosureOutlookModal from './ClosureOutlookModal';
@@ -280,6 +281,9 @@ export default function App() {
   const [closureSequence, setClosureSequence] = useState(1);
   const [notice, setNotice] = useState('');
   const [showLogin, setShowLogin] = useState(true);
+  const [forgotPassword, setForgotPassword] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState('');
   const [sessionUser, setSessionUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authReady, setAuthReady] = useState(!cloudConfigured);
@@ -350,6 +354,7 @@ export default function App() {
     const { data: { subscription } } = onAuthChange((session, event) => {
       if (!active) return;
       const user = session?.user || null;
+      if (event === 'PASSWORD_RECOVERY' && user) { setRecoveryMode(true); setRecoveryMessage(''); }
       if (!user) {
         setAccountOpen(false);
         setCloudDataReady(false);
@@ -838,10 +843,10 @@ export default function App() {
       const selectedDriverKey = recordDriverKey(selectedTickets[0] || {});
       if (!selectedDriverKey || selectedTickets.some((ticket) => recordDriverKey(ticket) !== selectedDriverKey)) {
         setNotice('Cada fechamento deve conter tickets de um único motorista.');
-        return;
+        return false;
       }
       const profile = drivers.find((item) => driverKey(item) === selectedDriverKey);
-      if (!profile?.id) { setNotice('Cadastre este motorista na nuvem antes de gerar o fechamento.'); return; }
+      if (!profile?.id) { setNotice('Cadastre este motorista na nuvem antes de gerar o fechamento.'); return false; }
       const from = periodStart || selectedTickets.map((item) => item.dateISO).sort()[0];
       const to = periodEnd || selectedTickets.map((item) => item.dateISO).sort().at(-1);
       setCloudBusy(true);
@@ -851,8 +856,10 @@ export default function App() {
         setDrivers(data.drivers); setTickets(data.tickets); setClosures(data.closures);
         setClosureSequence(Math.max(0, ...data.closures.map((item) => Number(item.number) || 0)) + 1);
         setNotice(`Fechamento de ${profile.name} salvo na nuvem.`);
+        return true;
       } catch (error) {
         setNotice(`Não foi possível gerar o fechamento: ${error.message || 'tente novamente'}`);
+        return false;
       } finally { setCloudBusy(false); }
       window.setTimeout(() => setNotice(''), 6000);
       return;
@@ -882,6 +889,7 @@ export default function App() {
     setTickets((current) => current.map((ticket) => ticketIds.has(ticket.id) ? { ...ticket, status: 'No fechamento', requestStatus: 'Aguardando envio' } : ticket));
     setNotice(`${created.length} fechamento(s) criado(s) nesta demonstração. Ainda não foi salvo na nuvem.`);
     window.setTimeout(() => setNotice(''), 6000);
+    return true;
   }
 
   function deleteClosure(closure) {
@@ -991,12 +999,12 @@ export default function App() {
           <button className="text-button" type="button" onClick={exitAccount} disabled={exitingAccount}>{signOutLabel}</button>
         </section></main>
       ) : null}
-      {authReady && showLogin ? (
+      {recoveryMode ? <main className="login-stage"><section className="login-card"><Brand className="login-logo" stacked /><h2>Definir nova senha</h2><form className="login-form" onSubmit={async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget); const password = String(form.get('password') || ''); if (password !== String(form.get('confirm') || '')) { setRecoveryMessage('As senhas não coincidem.'); return; } setCloudBusy(true); try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; setRecoveryMode(false); setAuthMessage('Senha atualizada.'); } catch { setRecoveryMessage('Não foi possível atualizar a senha. Solicite um novo link e tente novamente.'); } finally { setCloudBusy(false); } }}><label>Nova senha<input name="password" type="password" minLength="6" autoComplete="new-password" required /></label><label>Confirme a nova senha<input name="confirm" type="password" minLength="6" autoComplete="new-password" required /></label>{recoveryMessage && <p role="alert">{recoveryMessage}</p>}<button type="submit" className="button primary full" disabled={cloudBusy}>{cloudBusy ? 'Salvando…' : 'Salvar nova senha'}</button></form></section></main> : authReady && showLogin ? (
         <main className="login-stage">
           <section className="login-card">
                         <Brand className="login-logo" stacked />
             <p className="login-copy">Entre para acompanhar lançamentos, fechamentos e solicitações.</p>
-            <form className="login-form" onSubmit={async (event) => {
+            {!forgotPassword ? <form className="login-form" onSubmit={async (event) => {
               event.preventDefault();
               if (!cloudConfigured) { setShowLogin(false); return; }
               const form = new FormData(event.currentTarget);
@@ -1030,7 +1038,8 @@ export default function App() {
               {cloudConfigured && <p className="login-hint">Use seu nome de usuário ou o e-mail da sua conta.</p>}
               {authMessage && <div className="auth-error" role="alert">{authMessage}</div>}
               <button className="button primary full" type="submit" disabled={cloudBusy}>{cloudBusy ? 'Conectando…' : 'Entrar'}</button>
-            </form>
+            </form> : <form className="login-form" onSubmit={async (event) => { event.preventDefault(); const email = String(new FormData(event.currentTarget).get('email') || '').trim(); setCloudBusy(true); setAuthMessage(''); try { const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname }); if (error) throw error; setAuthMessage('Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha. Confira também o spam.'); } catch { setAuthMessage('Não foi possível solicitar o link. Confira a conexão e tente novamente.'); } finally { setCloudBusy(false); } }}><label>E-mail cadastrado<input name="email" type="email" autoComplete="email" required /></label>{authMessage && <p role="status">{authMessage}</p>}<button className="button primary full" type="submit" disabled={cloudBusy}>{cloudBusy ? 'Enviando…' : 'Enviar link de recuperação'}</button></form>}
+            {cloudConfigured && <button type="button" className="text-button" onClick={() => { setForgotPassword(!forgotPassword); setAuthMessage(''); }}>{forgotPassword ? 'Voltar para entrar' : 'Esqueci minha senha'}</button>}
             <div className="prototype-note"><span className="status-dot amber" /> {cloudConfigured ? 'Acesso pela conta autorizada' : 'Modo demonstração: os dados ainda não vão para a nuvem'}</div>
           </section>
           <p className="login-foot">Acesso simples para gestão de fretes</p>
@@ -1538,6 +1547,7 @@ function AccountModal({ user, onClose, onSave, busy, message, isAdmin, onSignOut
           <button className="button primary" type="submit" disabled={busy || exitingAccount}><Check size={16} /> {busy ? 'Salvando…' : 'Salvar alterações'}</button>
         </div>
       </form>
+      {isAdmin && <BackupExport />}
       <DownloadPreferences />
       <DashboardShareManager isAdmin={isAdmin} />
       <OperatorAccessManager isAdmin={isAdmin} />
@@ -1547,6 +1557,11 @@ function AccountModal({ user, onClose, onSave, busy, message, isAdmin, onSignOut
 
 function ClosingOverview({ tickets, onGenerate }) {
   const [generatingDriver, setGeneratingDriver] = useState(null);
+  const [selectDriver, setSelectDriver] = useState(null);
+  const [selectionError, setSelectionError] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const selectDialog = useRef(null);
+  useEffect(() => { if (selectDriver && selectDialog.current && !selectDialog.current.open) selectDialog.current.showModal(); }, [selectDriver]);
   const generationInProgress = useRef(false);
   const [previewState, setPreviewState] = useState({ status: supabase ? 'loading' : 'ready', rows: [] });
 
@@ -1598,14 +1613,26 @@ function ClosingOverview({ tickets, onGenerate }) {
     generationInProgress.current = true;
     setGeneratingDriver(row.key);
     try {
-      await onGenerate(row.tickets);
+      const success = await onGenerate(row.tickets);
+      if (success) setSelectDriver(null);
+      else setSelectionError('Não foi possível gerar o fechamento. Confira a conexão ou se os tickets ainda estão em aberto e tente novamente.');
     } finally {
       generationInProgress.current = false;
       setGeneratingDriver(null);
     }
   }
 
+  const selectedRow = rows.find((row) => row.key === selectDriver);
+  const chosen = (selectedRow?.tickets || []).filter((ticket) => selectedIds.includes(ticket.id));
   return <section className="closing-overview" aria-label="Resumo em aberto">
+    {selectedRow && <dialog className="edit-modal select-tickets-dialog" ref={selectDialog} aria-labelledby="select-tickets-title" onCancel={(event) => { event.preventDefault(); if (!generatingDriver) setSelectDriver(null); }}>
+      <h2 id="select-tickets-title">Selecionar tickets — {selectedRow.name}</h2>
+      <p>Desmarque os tickets que devem permanecer em aberto.</p>
+      <div className="select-ticket-list">{selectedRow.tickets.map((ticket) => <label key={ticket.id} className="select-ticket-row"><input type="checkbox" checked={selectedIds.includes(ticket.id)} disabled={Boolean(generatingDriver)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, ticket.id] : ids.filter((id) => id !== ticket.id))} /><span>Ticket {ticket.number} · {ticket.date}</span><strong>{money((Number(ticket.gross) || 0) - (Number(ticket.discount) || 0))}</strong></label>)}</div>
+      <p><strong>{chosen.length} selecionado(s) · {money(chosen.reduce((sum, t) => sum + (Number(t.gross) || 0) - (Number(t.discount) || 0), 0))}</strong></p>
+      {selectionError && <p role="alert" className="auth-error">{selectionError}</p>}
+      <div className="form-actions"><button type="button" className="button secondary" disabled={Boolean(generatingDriver)} onClick={() => setSelectDriver(null)}>Cancelar</button><button type="button" className="button primary" disabled={!chosen.length || Boolean(generatingDriver)} onClick={() => generateForDriver({ ...selectedRow, tickets: chosen })}>{generatingDriver ? 'Gerando…' : 'Gerar fechamento'}</button></div>
+    </dialog>}
     <div className="open-ticket-totals">
       <Metric icon={ClipboardList} label="Quantidade de tickets" value={tickets.length.toLocaleString('pt-BR')} tint="amber" foot="Tickets em aberto" />
       <Metric icon={Truck} label="Peso total" value={formatDashboardWeight(weight)} tint="violet" foot="Peso dos tickets em aberto" />
@@ -1624,8 +1651,8 @@ function ClosingOverview({ tickets, onGenerate }) {
           </td>
           <td className="closing-overview-action">
             {row.tickets.length > 0 ? <button type="button" className="button primary small-button"
-              aria-label={'Gerar fechamento de ' + row.name} disabled={generatingDriver !== null} onClick={() => generateForDriver(row)}>
-              <Check size={16} aria-hidden="true" /> {generatingDriver === row.key ? 'Gerando…' : 'Gerar fechamento'}
+              aria-label={'Gerar fechamento de ' + row.name} disabled={generatingDriver !== null} onClick={() => { setSelectionError(''); setSelectedIds(row.tickets.map((ticket) => ticket.id)); setSelectDriver(row.key); }}>
+              <Check size={16} aria-hidden="true" /> {generatingDriver === row.key ? 'Gerando…' : 'Selecionar tickets'}
             </button> : <span>Aguardando ticket</span>}
           </td>
         </tr>)}</tbody>

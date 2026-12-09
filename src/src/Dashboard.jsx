@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BadgeDollarSign, CalendarDays, ChevronDown, ClipboardList, Hourglass, Plus, Ticket, Truck, Weight } from 'lucide-react';
 import KpiCard from './KpiCard';
-import { buildSeries } from './lib/kpi-series';
 import { supabase } from './lib/cloud';
 import FreightCharts from './ConsultationValueChart';
 import { makeDriverColorMap } from './lib/driver-colors';
@@ -24,7 +23,7 @@ function aggregate(list) {
   const totals = { tickets: 0, weight: 0, amount: 0, open: 0, preview: 0, previewCount: 0 };
   for (const record of list) {
     if (!byDriver.has(record.key)) {
-      byDriver.set(record.key, { key: record.key, name: record.name, tickets: 0, weight: 0, amount: 0, preview: 0 });
+      byDriver.set(record.key, { key: record.key, name: record.name, tickets: 0, weight: 0, amount: 0, open: 0, preview: 0 });
     }
     const row = byDriver.get(record.key);
     row.amount += record.amount;
@@ -39,7 +38,7 @@ function aggregate(list) {
     row.weight += record.weight;
     totals.tickets += 1;
     totals.weight += record.weight;
-    if (record.status === 'open') totals.open += record.amount;
+    if (record.status === 'open') { row.open += record.amount; totals.open += record.amount; }
   }
   const rows = [...byDriver.values()].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'pt-BR'));
   return { rows, totals };
@@ -122,15 +121,6 @@ export default function Dashboard({ tickets, drivers: driverRecords, closures = 
     openCount && { color: 'var(--green)', text: `${openCount} ${openCount === 1 ? 'ticket em aberto' : 'tickets em aberto'} · fechamento na quinta, ${brShort(thursday)}`, action: 'Fechar', page: 'fechamentos' },
   ].filter(Boolean);
 
-  // Gráficos que aparecem ao passar o mouse nos indicadores (respeitam os mesmos filtros).
-  const scoped = useMemo(() => invalidRange ? [] : select(period.start, period.end), [records, range, customStart, customEnd, driverFilter, statusFilter, today]);
-  const series = useMemo(() => ({
-    tickets: buildSeries(scoped, (record) => record.status === 'preview' ? 0 : 1),
-    weight: buildSeries(scoped, (record) => record.weight),
-    amount: buildSeries(scoped, (record) => record.amount),
-    open: buildSeries(scoped, (record) => record.status === 'open' ? record.amount : 0),
-  }), [scoped]);
-
   const chips = [['week', 'Semana'], ['month', 'Mês'], ['all', 'Todo período'], ['custom', 'Personalizado']];
 
   return <div className="fd-page">
@@ -151,10 +141,10 @@ export default function Dashboard({ tickets, drivers: driverRecords, closures = 
     </section>
 
     <section className="kpis" aria-label="Indicadores do período">
-      <KpiCard label="Total de tickets" value={totals.tickets.toLocaleString('pt-BR')} unit={totals.tickets === 1 ? 'ticket' : 'tickets'} foot={periodLabel} hint="Tickets lançados no período e filtros escolhidos" series={series.tickets} format={(v) => v.toLocaleString('pt-BR')} />
-      <KpiCard label="Peso total" value={formatWeight(totals.weight).split(' ')[0]} unit={formatWeight(totals.weight).split(' ')[1]} foot={periodLabel} hint="Soma do peso dos tickets" series={series.weight} format={formatWeight} />
-      <KpiCard label="Valor total" value={money(totals.amount)} foot={`${money(totals.preview)} em prévias`} hint="Valor líquido dos tickets mais prévias pendentes" series={series.amount} format={money} />
-      <KpiCard label="Em aberto" value={money(totals.open)} foot={`${openCount.toLocaleString('pt-BR')} ${openCount === 1 ? 'ticket' : 'tickets'} para fechar`} hint="Valor dos tickets ainda sem fechamento" series={series.open} format={money} tone="orange" />
+      <KpiCard label="Total de tickets" value={totals.tickets.toLocaleString('pt-BR')} unit={totals.tickets === 1 ? 'ticket' : 'tickets'} foot={periodLabel} hint="Tickets lançados no período e filtros escolhidos" rows={rows} metric="tickets" colorFor={colorOf} format={(v) => v.toLocaleString('pt-BR')} />
+      <KpiCard label="Peso total" value={formatWeight(totals.weight).split(' ')[0]} unit={formatWeight(totals.weight).split(' ')[1]} foot={periodLabel} hint="Soma do peso dos tickets" rows={rows} metric="weight" colorFor={colorOf} format={formatWeight} />
+      <KpiCard label="Valor total" value={money(totals.amount)} foot={`${money(totals.preview)} em prévias`} hint="Valor líquido dos tickets mais prévias pendentes" rows={rows} metric="amount" colorFor={colorOf} format={money} />
+      <KpiCard label="Em aberto" value={money(totals.open)} foot={`${openCount.toLocaleString('pt-BR')} ${openCount === 1 ? 'ticket' : 'tickets'} para fechar`} hint="Valor dos tickets ainda sem fechamento" rows={rows} metric="open" colorFor={colorOf} format={money} tone="orange" />
     </section>
 
     {alerts.length > 0 && <section className="fd-alerts" aria-label="Precisa de atenção">

@@ -91,3 +91,10 @@
 .brand-text small { font-size: 8px; letter-spacing: .08em; opacity: .75; }
 .brand-lockup.stacked { flex-direction: column; align-items: flex-start; }
 .nav-chevron { display: none; }
+.kpi-driver-pop { max-height: 320px; overflow-y: auto; }
+.kpi-driver-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 10px; margin-top: 10px; color: #fff; font-size: 13px; }
+.kpi-driver-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi-driver-row b { white-space: nowrap; }
+.kpi-driver-track { grid-column: 1 / -1; height: 7px; background: #536582; border-radius: 5px; }
+.kpi-driver-track i { display: block; height: 100%; border-radius: inherit; }
+.kpi-driver-pop { top: 100%; } .kpi-driver-pop::before { display: none; }

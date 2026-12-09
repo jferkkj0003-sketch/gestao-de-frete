@@ -128,6 +128,13 @@ async function fetchAllRows(queryFactory, pageSize = 1000) {
   return rows;
 }
 
+export async function loadBackupData() {
+  if (!supabase) throw new Error('A conexão com a nuvem não está configurada.');
+  const names = ['drivers', 'tickets', 'closures', 'freight_previews'];
+  const all = await Promise.all(names.map((name) => fetchAllRows(() => supabase.from(name).select('*').order('id'))));
+  return Object.fromEntries(names.map((name, i) => [name, all[i]]));
+}
+
 export async function loadCloudData() {
   const [driverResult, ticketResult, closureResult] = await Promise.all([
     fetchAllRows(() => supabase.from('drivers').select('*').order('name').order('id')),

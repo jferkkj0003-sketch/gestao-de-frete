@@ -30,3 +30,9 @@
 .closure-email-dialog > p { margin: 0 0 18px; color: var(--g-text-2, var(--text-2)); }
 .closure-email-compact .closure-email-dialog form { width: auto; margin: 0; padding: 0; border: 0; background: transparent; }
 .closure-email-compact .closure-email-dialog { position: fixed; inset: 0; }
+.select-tickets-dialog { position: fixed; inset: 0; margin: auto; width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px; background: var(--g-fill, var(--surface)); color: var(--g-text, var(--text)); }
+.select-tickets-dialog::backdrop { background: rgba(8,18,35,.65); }
+.select-tickets-dialog > p { margin: 12px 0; }
+.select-ticket-list { max-height: 50vh; overflow-y: auto; margin-top: 14px; }
+.select-ticket-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--g-border, var(--line)); }
+.select-ticket-row span { flex: 1; } .select-ticket-row input { width: 18px; height: 18px; }

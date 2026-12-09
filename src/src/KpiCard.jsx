@@ -35,7 +35,7 @@ function MiniChart({ points, format, title }) {
  * Indicador com efeito espelho (brilho que acompanha o cursor) e um gráfico
  * que aparece ao passar o mouse, focar com o teclado ou tocar.
  */
-export default function KpiCard({ label, value, unit, foot, hint, series, format, tone = 'navy' }) {
+export default function KpiCard({ label, value, unit, foot, hint, rows, metric, colorFor, format, tone = 'navy' }) {
   const ref = useRef(null);
   const move = (event) => {
     const box = ref.current?.getBoundingClientRect();
@@ -48,9 +48,12 @@ export default function KpiCard({ label, value, unit, foot, hint, series, format
     <header><span className="kpi-label">{label}</span>{hint && <span className="kpi-hint" title={hint}><Info size={16} aria-hidden="true" /></span>}</header>
     <strong className="kpi-value">{value}{unit && <small>{unit}</small>}</strong>
     <p className="kpi-foot">{foot}</p>
-    <div className="kpi-pop" role="group" aria-label={`Evolução: ${label}`}>
-      <div className="kpi-pop-head"><span>{label}</span><span>por {series.unit === 'day' ? 'dia' : series.unit === 'week' ? 'semana' : 'mês'}</span></div>
-      <MiniChart points={series.points} format={format} title={label} />
+    <div className="kpi-pop kpi-driver-pop" role="group" aria-label={`${label} por motorista`}>
+      <div className="kpi-pop-head"><span>{label}</span><span>por motorista</span></div>
+      {rows.length ? [...rows].sort((a, b) => (Number(b[metric]) || 0) - (Number(a[metric]) || 0)).map((row) => {
+        const max = Math.max(0, ...rows.map((item) => Number(item[metric]) || 0));
+        return <div className="kpi-driver-row" key={row.key}><span title={row.name}>{row.name}</span><b>{format(row[metric] || 0)}</b><div className="kpi-driver-track"><i style={{ width: `${max ? Math.max(0, row[metric] || 0) / max * 100 : 0}%`, backgroundColor: colorFor(row.key) }} /></div></div>;
+      }) : <p className="kpi-pop-empty">Sem lançamentos no período.</p>}
     </div>
   </article>;
 }
