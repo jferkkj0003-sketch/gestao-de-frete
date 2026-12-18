@@ -4,7 +4,7 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
 const supabaseKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY)?.trim();
 
 export const supabase = supabaseUrl && supabaseKey
-  ? createClient(supabaseUrl, supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
+  ? createClient(supabaseUrl, supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, ...(typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('central') ? { flowType: 'pkce', detectSessionInUrl: false } : { detectSessionInUrl: true }) } })
   : null;
 export const cloudConfigured = Boolean(supabase);
 const scanBucket = 'ticket-scans';
@@ -493,4 +493,3 @@ export function subscribeCloudChanges(onChange) {
 export async function signOut(options) {
   return supabase.auth.signOut(options);
 }
-
